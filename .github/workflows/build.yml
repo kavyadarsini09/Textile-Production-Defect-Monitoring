@@ -1,0 +1,47 @@
+name: Build Textile Production System (Windows UCRT64)
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build C++17 CLI and Crow Server
+    runs-on: windows-latest
+
+    defaults:
+      run:
+        shell: msys2 {0}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up MSYS2 (UCRT64) with GCC, CMake, and Ninja
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            git
+
+      - name: Verify toolchain versions
+        run: |
+          g++ --version
+          cmake --version
+          ninja --version
+
+      - name: Configure project with CMake (Ninja)
+        run: cmake -S . -B build -G Ninja
+
+      - name: Build textile_cli and textile_server
+        run: cmake --build build --target textile_cli textile_server
+
+      - name: Verify built executables
+        run: ls -lh build/textile_cli.exe build/textile_server.exe

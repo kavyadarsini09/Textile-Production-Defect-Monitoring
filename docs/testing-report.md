@@ -1,102 +1,51 @@
-# Integration Testing Report
+# Integration Testing & Offline Verification Report
 
 **Project:** Textile Production and Defect Monitoring System  
-**Date:** 2026-11-28  
-**Environment:** Windows, `g++.exe (MinGW.org GCC-6.3.0-1) 6.3.0` (`Thread model: win32`), `Python` HTTP server on `http://localhost:8080`, headless browser verification.
+**Date:** 2026-11-29
+**Toolchain:** `g++.exe (Rev7, Built by MSYS2 project) 16.2.0` (`-std=c++17`), Crow `v1.2.0`, Standalone Asio `1.28.0`
+**OS Environment:** Windows 11 with **Smart App Control ON** (Code Integrity Event IDs `3077` & `3033`, Policy ID `0283ac0f-fff1-49ae-ada1-8a933130cad6`).
 
 ---
 
-## 1. Environment & Build Findings
+## 1. Offline Code, Compiler & Static Verification (Executed)
 
-| Check | Result |
-| :--- | :--- |
-| `cmake` availability | **Not installed** (`where.exe cmake` returned not found) |
-| `build\textile_server.exe` | **Not present** (`False`) |
-| `g++` version & thread model | `MinGW.org GCC-6.3.0-1`, `Thread model: win32` |
-| C++17 CLI compilation (`g++ -std=c++1z ...`) | **Failed** — GCC 6.3.0 lacks C++17 `<filesystem>` (`ReportGenerator.cpp:40`) and C++17 structured bindings (`Analytics.cpp:173`). Crow also requires CMake + POSIX threads (`std::thread`/`std::mutex`) or MSVC. |
+These checks were actually executed without bypassing Windows security policies.
+
+| ID | Check | Expected Result | Actual Result | Status |
+| :--- | :--- | :--- | :--- | :--- |
+| O-01 | Compiler upgrade & PATH check (`g++ --version`) | Modern C++17 GCC (13+) active ahead of legacy GCC 6.3.0. | `C:\msys64\ucrt64\bin\g++.exe` (`16.2.0`) verified first in PATH. | **PASS** |
+| O-02 | Compile `textile_cli.exe` (`-std=c++17 -Wall -Wextra`) | All 7 modules + `main.cpp` (including `Analytics.cpp` structured bindings and `ReportGenerator.cpp` `<filesystem>`) compile cleanly. | `CLI_EXIT=0`, 0 errors, 0 warnings. | **PASS** |
+| O-03 | Compile `textile_server.exe` (`-std=c++17 -Wall -Wextra`) | `Server.cpp` + all 7 modules + Crow/Asio + `-lws2_32 -lwsock32` compile and link cleanly. | `SERVER_EXIT=0`, 0 errors, 0 warnings. | **PASS** |
+| O-04 | Strict offline syntax check (`-fsyntax-only -Wall -Wextra`) | All 9 `.cpp` files pass syntax and warning checks. | `SYNTAX_EXIT=0`, 0 warnings. | **PASS** |
+| O-05 | CSV schema & initial data inspection | `production.csv`, `defects.csv`, `machines.csv` have valid headers matching C++ `load*` / `save*` functions. | Verified headers:<br>- `BatchID,FabricType,MachineID,Quantity,Date`<br>- `DefectID,BatchID,DefectType,DefectiveMetres,Severity,Description`<br>- `MachineID,MachineType,Status,OperatingHours` | **PASS** |
+| O-06 | Frontend-to-Backend API contract audit | JSON keys, HTTP methods, and CORS headers match between `frontend/js/*.js` and `backend/src/Server.cpp`. | All 9 endpoints and JSON keys match exactly (`api.js`, `app.js`, `production.js`, `defects.js`, `quality.js`, `machines.js`, `inventory.js`, `analytics.js`, `reports.js`). | **PASS** |
+| O-07 | Frontend pages & navigation (`http://localhost:8080`) | All 8 HTML pages load with HTTP 200 and 0 uncaught JS errors. | Verified all 8 pages in browser with 0 console errors. | **PASS** |
+| O-08 | Offline frontend validation & backend-unavailable handling | Empty form shows inline error; offline backend shows `Backend Offline` pill and error banner without fake success. | Verified on `production.html` (`All fields are required.` and `Backend server is unavailable at http://localhost:18080...`). | **PASS** |
 
 ---
 
-## 2. Test Execution Matrix
+## 2. Live Runtime Integration Tests (Blocked by Windows Smart App Control)
 
-> **Rule:** Only tests actually executed in this environment are marked **Pass** or **Fail**. Tests requiring the compiled C++17 Crow server or CLI binary are marked **Not Executed (Blocked)** because the local toolchain (`CMake` + C++17 compiler with `<filesystem>` and `<thread>`) is not installed.
-
-### 1. Backend & Crow Server
+> **Important:** None of the live runtime tests below were marked **PASS** because Windows Code Integrity blocks execution of unsigned local binaries (`Event ID 3077` / `Event ID 3033`).
 
 | ID | Test Case | Expected Result | Actual Result | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| B-01 | Compile C++17 project (`CMake` + `textile_server`) | `CMakeLists.txt` fetches Asio/Crow and compiles `textile_server.exe` and `textile_cli.exe` with 0 errors. | `cmake` is not installed; `g++` 6.3.0 (`win32` threads) failed on `<filesystem>` and structured bindings. | **Fail (Blocked by Environment Toolchain)** |
-| B-02 | Start Crow REST API server on port `18080` | Server starts and listens on `http://localhost:18080`. | Cannot start `textile_server.exe` without compilation. | **Not Executed (Blocked)** |
-| B-03 | Test all REST API endpoints (`GET/POST /api/production`, `/api/defects`, `/api/machines`, `GET /api/analytics`, `/api/inventory`, `/api/reports`) | Endpoints return valid JSON and appropriate HTTP status codes (`200`, `201`, `400`, `404`, `409`). | Backend binary not built. | **Not Executed (Blocked)** |
-
-### 2. Production Management
-
-| ID | Test Case | Expected Result | Actual Result | Status |
-| :--- | :--- | :--- | :--- | :--- |
-| P-01 | Add a production batch via API/UI | Record validated, returned with HTTP `201`, saved to `backend/data/production.csv`. | Not executed against live backend (server not built). | **Not Executed (Blocked)** |
-| P-02 | View all production batches | `GET /api/production` returns all rows from `production.csv` in the UI table. | Not executed against live backend. | **Not Executed (Blocked)** |
-| P-03 | Search production by Batch ID | Matching batch row(s) displayed in table/console. | Not executed against live backend. | **Not Executed (Blocked)** |
-
-### 3. Defect Monitoring
-
-| ID | Test Case | Expected Result | Actual Result | Status |
-| :--- | :--- | :--- | :--- | :--- |
-| D-01 | Add a defect record | Record validated against `production.csv` and saved to `backend/data/defects.csv`. | Not executed against live backend. | **Not Executed (Blocked)** |
-| D-02 | Search defects by Batch ID | Matching defect rows displayed. | Not executed against live backend. | **Not Executed (Blocked)** |
-| D-03 | Invalid quantities & unknown Batch IDs | Rejected with HTTP `400`/`404` and clear error message; CSV unchanged. | Not executed against live backend. | **Not Executed (Blocked)** |
-
-### 4. Quality Analysis
-
-| ID | Test Case | Expected Result | Actual Result | Status |
-| :--- | :--- | :--- | :--- | :--- |
-| Q-01 | Verify defect %, accepted quantity, and quality status | `Accepted = Produced - Defective`, `Defect % = (Defective / Produced) * 100`, thresholds mapped correctly. | Not executed against live backend. | **Not Executed (Blocked)** |
-
-### 5. Machine Management
-
-| ID | Test Case | Expected Result | Actual Result | Status |
-| :--- | :--- | :--- | :--- | :--- |
-| M-01 | Add a machine & persist to `machines.csv` | `POST /api/machines` validates and saves record to `backend/data/machines.csv`. | Not executed against live backend. | **Not Executed (Blocked)** |
-| M-02 | Update machine status | Status updated (`Running`/`Idle`/`Maintenance`) and persisted to `machines.csv`. | Not executed against live backend. | **Not Executed (Blocked)** |
-
-### 6. Inventory Management
-
-| ID | Test Case | Expected Result | Actual Result | Status |
-| :--- | :--- | :--- | :--- | :--- |
-| I-01 | Verify total production, accepted, and rejected fabric | `GET /api/inventory` returns non-negative totals matching `production.csv` and `defects.csv`. | Not executed against live backend. | **Not Executed (Blocked)** |
-
-### 7. Production Analytics
-
-| ID | Test Case | Expected Result | Actual Result | Status |
-| :--- | :--- | :--- | :--- | :--- |
-| A-01 | Verify overall totals, efficiency, and most common defect | `GET /api/analytics` returns accurate aggregates, efficiency %, and most common defect type. | Not executed against live backend. | **Not Executed (Blocked)** |
-
-### 8. Report Generation
-
-| ID | Test Case | Expected Result | Actual Result | Status |
-| :--- | :--- | :--- | :--- | :--- |
-| R-01 | Generate TXT & CSV reports via `GET /api/reports` | All 6 TXT reports and 5 CSV reports generated in `reports/` without modifying `backend/data/*.csv`. | Not executed against live backend. | **Not Executed (Blocked)** |
-
-### 9. Frontend Website (Executed on `http://localhost:8080`)
-
-| ID | Test Case | Expected Result | Actual Result | Status |
-| :--- | :--- | :--- | :--- | :--- |
-| F-01 | Open website Dashboard (`index.html`) | Page renders cleanly with title `Dashboard \| Textile Production & Defect Monitoring`, sidebar, topbar, and KPI cards. | Rendered cleanly with 0 uncaught console errors. | **Pass** |
-| F-02 | Navigate across all 8 sidebar pages | All 8 pages (`index.html`, `production.html`, `defects.html`, `quality.html`, `machines.html`, `inventory.html`, `analytics.html`, `reports.html`) load with HTTP 200. | All 8 pages loaded cleanly with HTTP 200 and matching page headings. | **Pass** |
-| F-03 | Submit production/defect forms and verify persistence on refresh | Form submits via `fetch()`, saves to CSV, and persists across page reload. | Blocked because C++ Crow server is not running. | **Not Executed (Blocked)** |
-
-### 10. Error Handling
-
-| ID | Test Case | Expected Result | Actual Result | Status |
-| :--- | :--- | :--- | :--- | :--- |
-| E-01 | Submit Production form with empty fields (Frontend) | Inline validation alert `All fields are required.` displayed; no API call made. | Displayed `All fields are required.` inline; table remained unchanged. | **Pass** |
-| E-02 | Unavailable backend (`http://localhost:18080` offline) | Topbar pill shows `Backend Offline`; error banner shows `Backend server is unavailable at http://localhost:18080. Please start the C++ Crow server.`; form submission shows error without fake success. | Verified across all 8 pages and on submitting valid Production form (`B999`): pill showed `Backend Offline`, error banner displayed exact message, and no fake record was added. | **Pass** |
-| E-03 | Duplicate IDs, invalid values, missing CSV files (Backend) | Backend returns `409`/`400` and handles missing CSVs gracefully. | Not executed against live backend. | **Not Executed (Blocked)** |
+| L-01 | Start `textile_server.exe` on `http://localhost:18080` | Crow server starts and listens on port `18080`. | Blocked by Windows Smart App Control (`An Application Control policy has blocked this file`, Event IDs `3077`/`3033`). | **FAIL (Blocked by OS Policy)** |
+| L-02 | `GET` / `POST /api/production` & `production.csv` persistence | Returns/saves JSON (`200`/`201`) and persists to `backend/data/production.csv`. | `Unable to connect to the remote server` (`textile_server.exe` could not start). | **NOT EXECUTED (Blocked)** |
+| L-03 | `GET` / `POST /api/defects` & `defects.csv` persistence | Validates batch existence & capacity, returns JSON, persists to `backend/data/defects.csv`. | Not executed (server blocked). | **NOT EXECUTED (Blocked)** |
+| L-04 | `GET` / `POST /api/machines` & `machines.csv` persistence | Validates status & hours, returns JSON, persists to `backend/data/machines.csv`. | Not executed (server blocked). | **NOT EXECUTED (Blocked)** |
+| L-05 | `GET /api/analytics` & `GET /api/inventory` | Returns live quality, efficiency, and inventory JSON. | Not executed (server blocked). | **NOT EXECUTED (Blocked)** |
+| L-06 | `GET /api/reports` | Generates TXT/CSV files in `reports/` and returns contents. | Not executed (server blocked). | **NOT EXECUTED (Blocked)** |
+| L-07 | Live frontend form submission & page refresh persistence | Forms save via `fetch()` to C++ backend and persist across browser reload. | Not executed against live backend (server blocked). | **NOT EXECUTED (Blocked)** |
 
 ---
 
-## 3. Summary of Remaining Issues
+## 3. Configuration & Dependency Findings
 
-1. **Missing C++17 / CMake Toolchain on Test Machine:**
-   * `CMake` (3.15+) is not installed.
-   * `C:\MinGW\bin\g++.exe` is `MinGW.org GCC 6.3.0-1` (`win32` threads), which does not support `<filesystem>`, structured bindings, or `<thread>`/`<mutex>` required by Crow.
-   * **Resolution:** Install **MSYS2 MinGW-w64** (GCC 13+ with POSIX threads + CMake) or **Visual Studio Build Tools (MSVC + CMake)**, then build `textile_server.exe` via CMake and re-run all **Not Executed (Blocked)** tests above.
+1. **Windows Smart App Control (Primary Runtime Blocker):**
+   * Event IDs `3077` & `3033` (Policy ID `0283ac0f-fff1-49ae-ada1-8a933130cad6`) block unsigned executables (`textile_server.exe`, `textile_cli.exe`, and MSYS2 `cmake.exe` / `pacman.exe`).
+   * **Impact:** Code compiles cleanly with `g++` 16.2.0, but compiled `.exe` binaries cannot run on this machine unless digitally signed or executed in an environment where local developer binaries are permitted.
+2. **`.gitignore` & `third_party/`:**
+   * `third_party/asio` and `third_party/Crow` were cloned locally so `g++` can compile `textile_server.exe` without `cmake.exe`. Adding `third_party/` to `.gitignore` is recommended before any future Git commit/push so third-party headers are not committed.
+3. **CSV Comma Escaping (Minor Data Consideration):**
+   * `Production.cpp`, `Defect.cpp`, and `Machine.cpp` use simple comma-delimited serialization (`std::getline(ss, field, ',')`). Non-last text fields (`batchId`, `fabricType`, `machineId`, `defectType`, `machineType`) should not contain commas.

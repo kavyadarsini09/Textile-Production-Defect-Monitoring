@@ -15,6 +15,7 @@ build/
 bin/
 out/
 cmake-build-*/
+third_party/
 
 # ── CMake ──
 CMakeCache.txt
