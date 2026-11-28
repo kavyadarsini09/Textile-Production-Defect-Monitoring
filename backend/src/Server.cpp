@@ -25,6 +25,8 @@
 #include "crow/middlewares/cors.h"
 
 #include <algorithm>
+#include <cstdint>
+#include <cstdlib>
 #include <fstream>
 #include <mutex>
 #include <sstream>
@@ -477,6 +479,22 @@ int main() {
         }
     });
 
-    app.port(18080).multithreaded().run();
+    std::uint16_t port = 18080;
+    if (const char* envPort = std::getenv("PORT")) {
+        std::string portStr(envPort);
+        if (!portStr.empty()) {
+            try {
+                std::size_t pos = 0;
+                int parsed = std::stoi(portStr, &pos);
+                if (pos == portStr.size() && parsed >= 1 && parsed <= 65535) {
+                    port = static_cast<std::uint16_t>(parsed);
+                }
+            } catch (const std::exception&) {
+                port = 18080;
+            }
+        }
+    }
+
+    app.port(port).multithreaded().run();
     return 0;
 }

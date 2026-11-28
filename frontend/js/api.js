@@ -11,7 +11,12 @@
 (function (global) {
     "use strict";
 
-    const API_BASE_URL = "http://localhost:18080";
+    const rawApiUrl =
+        typeof global.TEXTILE_API_URL === "string" && global.TEXTILE_API_URL.trim()
+            ? global.TEXTILE_API_URL.trim()
+            : "http://localhost:18080";
+
+    const API_BASE_URL = rawApiUrl.replace(/\/+$/, "");
 
     async function request(path, options) {
         const url = API_BASE_URL + path;
