@@ -18,7 +18,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up MSYS2 (UCRT64) with GCC, CMake, and Ninja
         uses: msys2/setup-msys2@v2
@@ -45,3 +45,12 @@ jobs:
 
       - name: Verify built executables
         run: ls -lh build/textile_cli.exe build/textile_server.exe
+
+      - name: Upload Windows executables
+        uses: actions/upload-artifact@v5
+        with:
+          name: textile-production-windows-executables
+          path: |
+            build/textile_cli.exe
+            build/textile_server.exe
+          retention-days: 7
