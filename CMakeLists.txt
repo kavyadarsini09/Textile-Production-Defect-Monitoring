@@ -26,7 +26,7 @@ set(CROW_FEATURES       OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(
     Crow
     GIT_REPOSITORY https://github.com/CrowCpp/Crow.git
-    GIT_TAG        v1.2.0
+    GIT_TAG        v1.3.5
 )
 FetchContent_MakeAvailable(Crow)
 
