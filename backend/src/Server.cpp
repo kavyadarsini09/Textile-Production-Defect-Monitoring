@@ -91,12 +91,27 @@ std::string readFileText(const std::string& path) {
 int main() {
     crow::App<crow::CORSHandler> app;
 
-    // ── CORS Configuration for local frontend ─────────────────
+    // ── CORS Configuration for local and deployed frontends ──
     auto& cors = app.get_middleware<crow::CORSHandler>();
     cors.global()
         .origin("*")
         .methods("GET"_method, "POST"_method, "PUT"_method, "OPTIONS"_method)
         .headers("Content-Type", "Accept");
+
+    // ── GET / (Health check) ──────────────────────────────────
+    CROW_ROUTE(app, "/").methods("GET"_method)([]() {
+        crow::json::wvalue res;
+        res["status"]  = "ok";
+        res["service"] = "Textile Production and Defect Monitoring API";
+        return crow::response(200, res);
+    });
+
+    // ── OPTIONS /api/<path> (CORS preflight handler) ──────────
+    CROW_ROUTE(app, "/api/<path>").methods("OPTIONS"_method)(
+        [](const crow::request&, const std::string&) {
+            return crow::response(204);
+        }
+    );
 
     // ── GET /api/production ───────────────────────────────────
     CROW_ROUTE(app, "/api/production").methods("GET"_method)([]() {

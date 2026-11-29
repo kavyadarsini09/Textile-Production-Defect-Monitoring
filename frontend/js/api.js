@@ -20,15 +20,15 @@
 
     async function request(path, options) {
         const url = API_BASE_URL + path;
-        const config = Object.assign(
+        const opts = options || {};
+        const headers = Object.assign(
             {
-                headers: {
-                    "Content-Type": "application/json",
-                    Accept: "application/json"
-                }
+                Accept: "application/json"
             },
-            options || {}
+            opts.body ? { "Content-Type": "application/json" } : {},
+            opts.headers || {}
         );
+        const config = Object.assign({}, opts, { headers });
 
         let response;
         try {
