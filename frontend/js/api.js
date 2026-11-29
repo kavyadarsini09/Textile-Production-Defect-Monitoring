@@ -14,7 +14,7 @@
     const rawApiUrl =
         typeof global.TEXTILE_API_URL === "string" && global.TEXTILE_API_URL.trim()
             ? global.TEXTILE_API_URL.trim()
-            : "http://localhost:18080";
+            : "https://textile-production-defect-monitoring.onrender.com";
 
     const API_BASE_URL = rawApiUrl.replace(/\/+$/, "");
 
