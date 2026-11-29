@@ -22,7 +22,6 @@
  */
 
 #include "crow.h"
-#include "crow/middlewares/cors.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -86,17 +85,42 @@ std::string readFileText(const std::string& path) {
     return ss.str();
 }
 
+// ── Custom CORS Middleware ────────────────────────────────────
+// Crow v1.2.0 intercepts OPTIONS inside handle_initial() and returns 204
+// while http_connection.h unconditionally writes Content-Length: 0, which
+// violates RFC 7230 for 204 responses and triggers 502 behind proxies.
+// Converting OPTIONS responses to 200 OK with explicit CORS headers in
+// after_handle ensures preflight requests succeed cleanly.
+struct CorsMiddleware {
+    struct context {};
+
+    void before_handle(crow::request& req, crow::response& res, context&) {
+        if (req.method == crow::HTTPMethod::Options) {
+            res.code = 200;
+            res.body.clear();
+            res.set_header("Access-Control-Allow-Origin", "*");
+            res.set_header("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS");
+            res.set_header("Access-Control-Allow-Headers", "Content-Type, Accept");
+            res.end();
+        }
+    }
+
+    void after_handle(crow::request& req, crow::response& res, context&) {
+        res.set_header("Access-Control-Allow-Origin", "*");
+        res.set_header("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS");
+        res.set_header("Access-Control-Allow-Headers", "Content-Type, Accept");
+
+        if (req.method == crow::HTTPMethod::Options) {
+            res.code = 200;
+            res.body.clear();
+        }
+    }
+};
+
 } // namespace
 
 int main() {
-    crow::App<crow::CORSHandler> app;
-
-    // ── CORS Configuration for local and deployed frontends ──
-    auto& cors = app.get_middleware<crow::CORSHandler>();
-    cors.global()
-        .origin("*")
-        .methods("GET"_method, "POST"_method, "PUT"_method, "OPTIONS"_method)
-        .headers("Content-Type", "Accept");
+    crow::App<CorsMiddleware> app;
 
     // ── GET / (Health check) ──────────────────────────────────
     CROW_ROUTE(app, "/").methods("GET"_method)([]() {
@@ -105,13 +129,6 @@ int main() {
         res["service"] = "Textile Production and Defect Monitoring API";
         return crow::response(200, res);
     });
-
-    // ── OPTIONS /api/<path> (CORS preflight handler) ──────────
-    CROW_ROUTE(app, "/api/<path>").methods("OPTIONS"_method)(
-        [](const crow::request&, const std::string&) {
-            return crow::response(204);
-        }
-    );
 
     // ── GET /api/production ───────────────────────────────────
     CROW_ROUTE(app, "/api/production").methods("GET"_method)([]() {
